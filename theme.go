@@ -149,3 +149,34 @@ func NewBrightTheme() Theme {
 		levelDebug:     ToANSICode(),
 	}
 }
+
+type ThemeBuilder struct {
+	Timestamp      ANSIMod
+	Source         ANSIMod
+	Message        ANSIMod
+	MessageDebug   ANSIMod
+	AttrKey        ANSIMod
+	AttrValue      ANSIMod
+	AttrValueError ANSIMod
+	LevelError     ANSIMod
+	LevelWarn      ANSIMod
+	LevelInfo      ANSIMod
+	LevelDebug     ANSIMod
+}
+
+func NewTheme(name string, def ThemeBuilder) Theme {
+	return ThemeDef{
+		name:           name,
+		timestamp:      def.Timestamp,
+		source:         def.Source,
+		message:        def.Message,
+		messageDebug:   def.MessageDebug,
+		attrKey:        def.AttrKey,
+		attrValue:      def.AttrValue,
+		attrValueError: def.AttrValueError,
+		levelError:     def.LevelError,
+		levelWarn:      def.LevelWarn,
+		levelInfo:      def.LevelInfo,
+		levelDebug:     def.LevelDebug,
+	}
+}
