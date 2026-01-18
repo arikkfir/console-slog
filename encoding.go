@@ -145,6 +145,27 @@ func (e encoder) writeAttr(buf *buffer, a slog.Attr, group string) {
 
 func (e encoder) writeValue(buf *buffer, value slog.Value) {
 	attrValue := e.opts.Theme.AttrValue()
+
+	defer func() {
+		// NOTE: THIS PROTECTION CODE WAS COPIED FROM "log/slog/handler.go -> appendValue" FUNCTION.
+		//		 IT HANDLES PANICS THAT MAY OCCUR DURING ENCODING TO MAKE SURE WE DON'T FAIL THE ENTIRE LOG CALL.
+		if r := recover(); r != nil {
+			// If it panics with a nil pointer, the most likely cases are
+			// an encoding.TextMarshaler or error fails to guard against nil,
+			// in which case "<nil>" seems to be the feasible choice.
+			//
+			// Adapted from the code in fmt/print.go.
+			anyVal := value.Any()
+			if v := reflect.ValueOf(anyVal); v.Kind() == reflect.Pointer && v.IsNil() {
+				e.writeColoredString(buf, "<nil>", attrValue)
+				return
+			}
+
+			// Otherwise just print the original panic message.
+			e.writeColoredString(buf, fmt.Sprintf("!PANIC: %v", r), attrValue)
+		}
+	}()
+
 	switch value.Kind() {
 	case slog.KindInt64:
 		e.writeColoredInt(buf, value.Int64(), attrValue)
