@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"time"
@@ -71,6 +72,13 @@ func (e encoder) writeColoredDuration(w *buffer, d time.Duration, c ANSIMod) {
 
 func (e encoder) writeTimestamp(buf *buffer, tt time.Time) {
 	if !tt.IsZero() {
+		if e.opts.ReplaceAttr != nil {
+			a := e.opts.ReplaceAttr(nil, slog.Time(slog.TimeKey, tt))
+			if a.Equal(slog.Attr{}) {
+				return
+			}
+			tt = a.Value.Time()
+		}
 		e.writeColoredTime(buf, tt, e.opts.TimeFormat, e.opts.Theme.Timestamp())
 		buf.AppendByte(' ')
 	}
@@ -81,6 +89,21 @@ func (e encoder) writeSource(buf *buffer, pc uintptr, cwd string) {
 	if cwd != "" {
 		if ff, err := filepath.Rel(cwd, frame.File); err == nil {
 			frame.File = ff
+		}
+	}
+	if e.opts.ReplaceAttr != nil {
+		a := e.opts.ReplaceAttr(nil, slog.Any(slog.SourceKey, &slog.Source{
+			File:     frame.File,
+			Line:     frame.Line,
+			Function: frame.Function,
+		}))
+		if a.Equal(slog.Attr{}) {
+			return
+		}
+		if src, ok := a.Value.Any().(*slog.Source); ok {
+			frame.File = src.File
+			frame.Line = src.Line
+			frame.Function = src.Function
 		}
 	}
 	e.withColor(buf, e.opts.Theme.Source(), func() {
@@ -108,6 +131,13 @@ func (e encoder) writeSource(buf *buffer, pc uintptr, cwd string) {
 }
 
 func (e encoder) writeMessage(buf *buffer, level slog.Level, msg string) {
+	if e.opts.ReplaceAttr != nil {
+		a := e.opts.ReplaceAttr(nil, slog.String(slog.MessageKey, msg))
+		if a.Equal(slog.Attr{}) {
+			return
+		}
+		msg = a.Value.String()
+	}
 	if level >= slog.LevelInfo {
 		e.writeColoredString(buf, msg, e.opts.Theme.Message())
 	} else {
@@ -120,6 +150,15 @@ func (e encoder) writeAttr(buf *buffer, a slog.Attr, group string) {
 	if a.Equal(slog.Attr{}) {
 		return
 	}
+
+	if e.opts.ReplaceAttr != nil {
+		var groups []string
+		if group != "" {
+			groups = strings.Split(group, ".")
+		}
+		a = e.opts.ReplaceAttr(groups, a)
+	}
+
 	value := a.Value.Resolve()
 	if value.Kind() == slog.KindGroup {
 		subgroup := a.Key
@@ -197,6 +236,15 @@ func (e encoder) writeValue(buf *buffer, value slog.Value) {
 }
 
 func (e encoder) writeLevel(buf *buffer, l slog.Level) {
+	if e.opts.ReplaceAttr != nil {
+		a := e.opts.ReplaceAttr(nil, slog.Any(slog.LevelKey, l))
+		if a.Equal(slog.Attr{}) {
+			return
+		}
+		if lvl, ok := a.Value.Any().(slog.Level); ok {
+			l = lvl
+		}
+	}
 	var style ANSIMod
 	var str string
 	var delta int

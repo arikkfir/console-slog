@@ -38,6 +38,9 @@ type HandlerOptions struct {
 	// it is padded with spaces.
 	SourceLength int
 
+	// ReplaceAttr is a function that can be used to replace attributes.
+	ReplaceAttr func(groups []string, a slog.Attr) slog.Attr
+
 	// TimeFormat is the format used for time.DateTime
 	TimeFormat string
 
@@ -46,11 +49,15 @@ type HandlerOptions struct {
 }
 
 type Handler struct {
-	opts    HandlerOptions
-	out     io.Writer
-	group   string
-	context buffer
-	enc     *encoder
+	opts     HandlerOptions
+	out      io.Writer
+	group    string
+	groups   []string
+	context  buffer
+	enc      *encoder
+	replace  func(a slog.Attr) slog.Attr
+	n        int
+	prefixes []string
 }
 
 var _ slog.Handler = (*Handler)(nil)
@@ -82,7 +89,11 @@ func NewHandler(out io.Writer, opts *HandlerOptions) *Handler {
 
 // Enabled implements slog.Handler.
 func (h *Handler) Enabled(_ context.Context, l slog.Level) bool {
-	return l >= h.opts.Level.Level()
+	minLevel := slog.LevelInfo
+	if h.opts.Level != nil {
+		minLevel = h.opts.Level.Level()
+	}
+	return l >= minLevel
 }
 
 // Handle implements slog.Handler.
@@ -112,8 +123,16 @@ func (h *Handler) Handle(_ context.Context, rec slog.Record) error {
 
 // WithAttrs implements slog.Handler.
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	var groups []string
+	if h.group != "" {
+		groups = strings.Split(h.group, ".")
+	}
+
 	newCtx := h.context
 	for _, a := range attrs {
+		if h.opts.ReplaceAttr != nil {
+			a = h.opts.ReplaceAttr(groups, a)
+		}
 		h.enc.writeAttr(&newCtx, a, h.group)
 	}
 	newCtx.Clip()
